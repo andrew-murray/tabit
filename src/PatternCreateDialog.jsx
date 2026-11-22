@@ -18,12 +18,15 @@ import CustomTransferList from "./CustomTransferList";
 import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import Divider from '@mui/material/Divider'
+import FileImport from "./FileImport";
+import {makeFileParsePromise} from "./FileHandling"
+import CircularProgress from '@mui/material/CircularProgress';
 
 function PatternCreateDialog(props)
 {
 
   const patternChoices = [...props.patterns.keys()].map(
-    index =>{ return {value: index, label: props.patterns[index]}; }
+    index => { return {value: index, label: props.patterns[index]}; }
   );
 
   let [patternNameCreate, setPatternNameCreate] = React.useState(null);
@@ -33,9 +36,13 @@ function PatternCreateDialog(props)
   let [patternReorder, setPatternReorder] = React.useState([]);
   let [createExpanded, setCreateExpanded] = React.useState(true);
   let [combineExpanded, setCombineExpanded] = React.useState(false);
+  let [importExpanded, setImportExpanded] = React.useState(false);
   let [rearrangeExpanded, setRearrangeExpanded] = React.useState(false);
   let [combineSynchronous, setCombineSynchronous] = React.useState(false);
   let [patternTransition, setPatternTransition] = React.useState(null);
+  let [importSongData, setImportSongData] = React.useState({});
+  let [selectedImports, setSelectedImports] = React.useState([]);
+  let [importProcessing, setImportProcessing] = React.useState(false);
 
   const resetState = () => {
     setPatternNameCombine(null);
@@ -92,18 +99,28 @@ function PatternCreateDialog(props)
   {
     setCombineExpanded(!enabled);
     setCreateExpanded(enabled);
+    setImportExpanded(!enabled);
+    setRearrangeExpanded(!enabled);
+  };
+  const importExpandedToggle = (event, enabled) =>
+  {
+    setCombineExpanded(!enabled);
+    setCreateExpanded(!enabled);
+    setImportExpanded(enabled);
     setRearrangeExpanded(!enabled);
   };
   const combineExpandedToggle = (event, enabled) =>
   {
     setCombineExpanded(enabled);
     setCreateExpanded(!enabled);
+    setImportExpanded(!enabled);
     setRearrangeExpanded(!enabled);
   };
   const rearrangeExpandedToggle = (event, enabled) =>
   {
     setCombineExpanded(!enabled);
     setCreateExpanded(!enabled);
+    setImportExpanded(!enabled);
     setRearrangeExpanded(enabled);
   };
 
@@ -122,6 +139,21 @@ function PatternCreateDialog(props)
       e.preventDefault();
       closeAndCommit(true);
     }
+  };   
+  
+  const handleFileImport = (e) =>
+  {
+    setImportProcessing(true);
+    let parseFile = makeFileParsePromise(e.file.name, e.content)
+      .then(songData => {
+        setImportSongData(songData);
+        setImportProcessing(false);
+      })
+      .catch(err => {
+        console.error("lazy error handling in file import - add pattern");
+        console.log({err});
+        setImportProcessing(false);
+      });
   };
 
   const consecutiveString = "Consecutive";
@@ -231,6 +263,28 @@ function PatternCreateDialog(props)
             />
           </Box>
         </Box>
+      </AccordionDetails>
+      </Accordion>
+      <Accordion expanded={importExpanded} onChange={importExpandedToggle}>
+      <AccordionSummary
+        aria-controls="option-import"
+        id="panel-import"
+        expandIcon={<ExpandMoreIcon />}
+      >
+        <Typography>Import patterns</Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+      <Box style={{display: "flex", flexDirection: "column"}}>
+        {
+          importProcessing ? <div style={{margin: "1em"}}><CircularProgress color="secondary"/></div> : <FileImport
+            style={{margin: "1em"}}
+            variant="contained"
+            onImport={handleFileImport}
+            accept=".tabit,.h2song"
+            color="secondary"
+          />
+        }
+      </Box>
       </AccordionDetails>
       </Accordion>
       { false && <Accordion expanded={rearrangeExpanded} onChange={rearrangeExpandedToggle}>

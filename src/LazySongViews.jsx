@@ -2,12 +2,12 @@ import React from 'react'
 import SongLoaders from "./SongLoaders"
 import SongView from "./SongView"
 import hash from "object-hash";
-import h2 from "./data/h2"
 import WaitingMessage from "./WaitingMessage";
 import {
   Navigate
 } from "react-router-dom";
 import {recordAnalyticsEvent} from "./analytics";
+import {makeFileParsePromise} from "./FileHandling";
 
 class ExampleSongView extends React.Component
 {
@@ -59,23 +59,6 @@ class ExampleSongView extends React.Component
   }
 };
 
-function SongNameFromFile(filename)
-{
-  if(filename === null || filename === undefined)
-  {
-    return null;
-  }
-  if( filename.includes(".") )
-  {
-    const songTitle = filename.split('.').slice(0, -1).join('.');
-    return songTitle;
-  }
-  else
-  {
-    return filename;
-  }
-}
-
 class FileImportSongView extends React.Component
 {
   state = {
@@ -124,39 +107,9 @@ class FileImportSongView extends React.Component
       return;
     }
 
-    if(this.props.filename.includes("h2song"))
-    {
-      // assume it's a() tabit file!
-      h2.parseHydrogenPromise(this.props.content, SongLoaders.TRACK_FORMAT_SPARSE)
-        .then(h => {
-          return SongLoaders.LoadJSON(
-            h,
-            SongNameFromFile(this.props.filename),
-            this.props.filename,
-            true // fromHydrogen
-          );
-        })
+    let parsePromise = makeFileParsePromise(this.props.filename, this.props.content)
         .then(setState)
         .catch(this.navigateHomeWithError);
-    }
-    else
-    {
-      Promise.resolve(this.props.content)
-        .then((content)=>{
-          // in the case of localStorage API content will be an object already
-          return typeof(content) === "string" ? JSON.parse(content) : content;
-        })
-        .then( data => {
-          return SongLoaders.LoadJSON(
-            data,
-            data.songName ? data.songName : SongNameFromFile(this.props.filename),
-            this.props.filename,
-            false // fromHydrogen
-          );
-        } )
-        .then(setState)
-        .catch(this.navigateHomeWithError);
-    }
   }
 
   render()

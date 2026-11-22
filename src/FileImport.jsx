@@ -32,10 +32,12 @@ class FileImport extends React.Component {
       this.hiddenFileInput.current.click();
     }
 
-    const {onImport, accept, ...buttonProps} = {...this.props};
+    const {onImport, accept, customButton, ...buttonProps} = {...this.props};
     return (
       <React.Fragment>
-        <Button onClick={clickFile} {...buttonProps}>Import File</Button>
+        {
+          customButton ? customButton(clickFile) : <Button onClick={clickFile} {...buttonProps}>Import File</Button>
+        }
         <input
           type="file"
           hidden
