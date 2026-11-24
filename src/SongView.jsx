@@ -1201,6 +1201,8 @@ class SongView extends React.Component
           onClose={this.closePatternCreateDialog}
           onChange={this.handleCreate}
           patterns={[...this.state.songData.patterns.keys()].map(index=>this.state.songData.patterns[index].name)}
+          // we used to just provide patterns, but now it needs a little more
+          songData={this.state.songData}
         />
         {this.state.transitionMessage && 
           <Snackbar severity="info"

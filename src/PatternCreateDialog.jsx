@@ -21,6 +21,57 @@ import Divider from '@mui/material/Divider'
 import FileImport from "./FileImport";
 import {makeFileParsePromise} from "./FileHandling"
 import CircularProgress from '@mui/material/CircularProgress';
+import Paper from "@mui/material/Paper";
+import List from "@mui/material/List";
+import ListItem from "@mui/material/ListItem";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
+import Checkbox from "@mui/material/Checkbox";
+import WarningIcon from '@mui/icons-material/Warning';
+import Tooltip from './common/TabitTooltip';
+
+function SelectPatternList(props)
+{
+  const items = props.items;
+  return <Paper sx={{
+    width: "200px",
+    height: "230px",
+    overflow: "auto"
+  }}>
+    <List dense component="div" role="list">
+      {items.map((item) => {
+        const labelId = `transfer-list-item-${item.value}-label`;
+
+        return (
+          <ListItem
+            key={item.value}
+            role="listitem"
+            button
+            onClick={()=>{props.handleChecked(item.value)}}
+          >
+            <ListItemIcon>
+            <Checkbox
+              checked={item.checked}
+              tabIndex={-1}
+              disableRipple
+              inputProps={{ "aria-labelledby": labelId }}
+            />
+            </ListItemIcon>
+            <ListItemText id={labelId} primary={item.label} />
+            <WarningIcon />
+          </ListItem>
+        );
+      })}
+      <ListItem />
+    </List>
+  </Paper>
+}
+
+function SongsAreCompatible(songData, otherSongData)
+{
+  // TODO: Check instruments will be compatible
+  return true;
+}
 
 function PatternCreateDialog(props)
 {
@@ -40,7 +91,7 @@ function PatternCreateDialog(props)
   let [rearrangeExpanded, setRearrangeExpanded] = React.useState(false);
   let [combineSynchronous, setCombineSynchronous] = React.useState(false);
   let [patternTransition, setPatternTransition] = React.useState(null);
-  let [importSongData, setImportSongData] = React.useState({});
+  let [importSongData, setImportSongData] = React.useState(null);
   let [selectedImports, setSelectedImports] = React.useState([]);
   let [importProcessing, setImportProcessing] = React.useState(false);
 
@@ -50,6 +101,9 @@ function PatternCreateDialog(props)
     setPatternRecipe([]);
     setPatternReorder([]);
     setPatternTransition(null);
+    setImportProcessing(false);
+    setImportSongData(null);
+    setSelectedImports([]);
 
     // we could change these to a default, but this and combineSynchronous
     // are more helpful as persistent modes.
@@ -129,8 +183,8 @@ function PatternCreateDialog(props)
   const canCommit = (
     ( combineExpanded && combineOptionsCommitable)
     || (createExpanded && createOptionsCommitable)
+    || (importExpanded && !selectedImports.filter(p => p.checked).length !== 0)
   );
-
 
   const handleEnter = (e) =>
   {
@@ -146,7 +200,24 @@ function PatternCreateDialog(props)
     setImportProcessing(true);
     let parseFile = makeFileParsePromise(e.file.name, e.content)
       .then(songData => {
+        if (!SongsAreCompatible(this.props.songData, songData))
+        {
+          // TODO:
+          throw Error("Cannot import this song");
+        }
         setImportSongData(songData);
+        const selectedInitial = [...songData.patterns.keys()].map(
+          index => {
+            const label = songData.patterns[index].name;
+            return {
+              value: index,
+              label,
+              checked: !props.patterns.includes(label),
+              warning: props.patterns.includes(label)
+            };
+          }
+        );
+        setSelectedImports(selectedInitial);
         setImportProcessing(false);
       })
       .catch(err => {
@@ -274,15 +345,49 @@ function PatternCreateDialog(props)
         <Typography>Import patterns</Typography>
       </AccordionSummary>
       <AccordionDetails>
-      <Box style={{display: "flex", flexDirection: "column"}}>
+      <Box style={{display: "flex", flexDirection: "column", alignItems: "center"}}>
         {
-          importProcessing ? <div style={{margin: "1em"}}><CircularProgress color="secondary"/></div> : <FileImport
-            style={{margin: "1em"}}
-            variant="contained"
-            onImport={handleFileImport}
-            accept=".tabit,.h2song"
-            color="secondary"
+          (importSongData !== null) && <SelectPatternList
+            items={selectedImports}
+            handleChecked={(selectedIndex) => {
+              setSelectedImports(
+                selectedImports.map(p => {
+                  if (p.value !== selectedIndex)
+                  {
+                    return p;
+                  }
+                  else
+                  {
+                    return {
+                      value: p.value,
+                      label: p.label,
+                      checked: !p.checked
+                    };
+                  }
+                })
+              )
+            }}
           />
+        }
+        {
+          (importSongData !== null) &&
+            <Typography style={{margin: 1, padding: 1}}>
+                Items marked with <span style={{verticalAlign: "bottom"}}><WarningIcon size="small" style={{position: "relative", bottom: 0}} /></span> will override existing patterns.
+            </Typography>
+        }
+        {
+          (importSongData === null) && (
+            importProcessing ? <div style={{margin: "1em"}}><CircularProgress color="secondary"/></div>
+            : <Box style={{display: "flex", flexDirection: "column", alignItems: "center"}}>
+              <FileImport
+                style={{margin: "1em"}}
+                variant="contained"
+                onImport={handleFileImport}
+                accept=".tabit,.h2song"
+                color="secondary"
+              />
+              </Box>
+          )
         }
       </Box>
       </AccordionDetails>
