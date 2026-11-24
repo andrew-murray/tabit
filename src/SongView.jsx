@@ -297,6 +297,47 @@ class SongView extends React.Component
     );
   }
 
+  addPatterns = (patterns) =>
+  {
+    let patternSettings = [];
+    let displayOrder = [];
+    for (let i = 0; i < patterns.length; ++i)
+    {
+      displayOrder.push( i + this.state.songData.patterns.length );
+      patternSettings.push(
+        notation.guessPerPatternSettings(
+          patterns[i].instrumentTracks,
+          this.state.songData.instruments
+        )
+      );
+    }
+    const updatedSongData = Object.assign(
+      Object.assign({}, this.state.songData),
+      {
+        patterns: this.state.songData.patterns.concat(patterns),
+        patternDisplayOrder: this.state.songData.patternDisplayOrder.concat(displayOrder)
+      }
+    );
+    this.setState(
+      {songData: updatedSongData, patternSettings: this.state.patternSettings.concat(patternSettings)},
+      () => {
+        if(this.audio)
+        {
+          for (const pattern of patterns)
+          {
+            this.audio.updatePattern( pattern );
+          }
+        }
+        this.selectPattern(updatedSongData.patterns.length - 1);
+      }
+    );
+  }
+
+  addPattern = (pattern) =>
+  {
+    this.addPatterns([pattern]);
+  }
+
   addCombinedPattern = (name, recipe, synchronous) =>
   {
     let pattern = notation.clonePattern(name, this.state.songData.patterns[recipe[0].value]);
@@ -319,31 +360,7 @@ class SongView extends React.Component
         );
       }
     }
-
-    const patternSettings = notation.guessPerPatternSettings(
-      pattern.instrumentTracks,
-      this.state.songData.instruments
-    );
-    const newPatternDisplayOrder = this.state.songData.patternDisplayOrder.concat( this.state.songData.patterns.length );
-
-    const updatedSongData = Object.assign(
-      Object.assign({}, this.state.songData),
-      {
-        patterns: this.state.songData.patterns.concat(pattern),
-        patternDisplayOrder: newPatternDisplayOrder
-      }
-    );
-
-    this.setState(
-      {songData: updatedSongData, patternSettings: this.state.patternSettings.concat(patternSettings)},
-      () => {
-        if(this.audio)
-        {
-          this.audio.updatePattern( pattern );
-        }
-        this.selectPattern(updatedSongData.patterns.length - 1);
-      }
-    );
+    this.addPattern(pattern);
   }
 
   createNewPatternWithSettings = (name, res, length, trackKeys) =>
@@ -355,25 +372,7 @@ class SongView extends React.Component
       trackKeys,
       true // sparse
     );
-    const patternSettings = notation.guessPerPatternSettings(pattern.instrumentTracks, this.state.songData.instruments);
-    const newPatternDisplayOrder = this.state.songData.patternDisplayOrder.concat( this.state.songData.patterns.length );
-    const updatedSongData = Object.assign(
-      Object.assign({}, this.state.songData),
-      {
-        patterns: this.state.songData.patterns.concat(pattern),
-        patternDisplayOrder: newPatternDisplayOrder
-      }
-    );
-    this.setState(
-      {songData: updatedSongData, patternSettings: this.state.patternSettings.concat(patternSettings)},
-      () => {
-        if(this.audio)
-        {
-          this.audio.updatePattern( pattern );
-        }
-        this.selectPattern(updatedSongData.patterns.length - 1)
-      }
-    );
+    this.addPattern(pattern);
   }
 
   createNewPattern = (name) =>
@@ -393,7 +392,11 @@ class SongView extends React.Component
 
   handleCreate = (change) =>
   {
-    if(change.recipe)
+    if (change.patterns)
+    {
+      this.addPatterns(change.patterns);
+    }
+    else if(change.recipe)
     {
       this.addCombinedPattern(change.name, change.recipe, change.synchronous)
     }

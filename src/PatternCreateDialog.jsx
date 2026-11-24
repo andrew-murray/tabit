@@ -58,7 +58,7 @@ function SelectPatternList(props)
             />
             </ListItemIcon>
             <ListItemText id={labelId} primary={item.label} />
-            <WarningIcon />
+            {item.warning && <WarningIcon />}
           </ListItem>
         );
       })}
@@ -140,6 +140,19 @@ function PatternCreateDialog(props)
         resetState();
       }
     }
+    else if(importExpanded)
+    {
+      const patterns = selectedImports
+        .filter(p => p.checked)
+        .map(p => importSongData.patterns[p.value]);
+      if (patterns.length > 0)
+      {
+        props.onChange({
+          patterns
+        })
+      }
+      resetState();
+    }
     else
     {
       console.error("unreachable code in closeAndCommit");
@@ -200,7 +213,7 @@ function PatternCreateDialog(props)
     setImportProcessing(true);
     let parseFile = makeFileParsePromise(e.file.name, e.content)
       .then(songData => {
-        if (!SongsAreCompatible(this.props.songData, songData))
+        if (!SongsAreCompatible(props.songData, songData))
         {
           // TODO:
           throw Error("Cannot import this song");
@@ -209,6 +222,7 @@ function PatternCreateDialog(props)
         const selectedInitial = [...songData.patterns.keys()].map(
           index => {
             const label = songData.patterns[index].name;
+            console.log({label})
             return {
               value: index,
               label,
