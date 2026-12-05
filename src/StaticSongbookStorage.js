@@ -284,7 +284,7 @@ const BlocoSambaraCollection = {
       name: "AfroReggae"
     },
     {
-      id: "6a8c879bf5f4af5e293d3250",
+      id: "6b1451c175de94618d45b862",
       name: "Avenida"
     },
     {
