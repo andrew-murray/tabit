@@ -968,7 +968,26 @@ class SongView extends React.Component
   }
 
   onSetTempo = (tempo) => {
-    if(this.audio){ this.audio.setTempo(tempo); }
+    // we defer the audio update
+    // it makes the speed slider slightly laggier
+    // but stays in sync with animation
+
+    const updatedSongData = Object.assign(
+      Object.assign(
+        {},
+        this.state.songData
+      ),
+      {audioState: Object.assign(
+        Object.assign( {}, this.state.songData.audioState ),
+        tempo
+      )}
+    );
+    this.setState(
+      {songData: updatedSongData},
+      ()=>{
+        if(this.audio){ this.audio.setTempo(tempo); }
+      }
+    );
   }
 
   setError = (message) => {
@@ -1125,6 +1144,7 @@ class SongView extends React.Component
             config={resolvedSettings}
             patternTime={this.state.patternTime}
             modifyPatternLocation={(this.state.interactive && !this.state.locked) ? this.cycleCellContent : undefined}
+            tempo={this.props.songData.audioState.tempo}
           />
         </Box>
         </Grid>
