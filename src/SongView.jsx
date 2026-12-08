@@ -1137,6 +1137,8 @@ class SongView extends React.Component
           justifyContent: "safe center",
           width: "100%",
           maxWidth: "100%",
+          // TODO: THIS IS MADNESS - NEED BETTER THING FOR THE HEIGHT
+          minHeight: 400,
           pb: 1
         }}>
           <Pattern

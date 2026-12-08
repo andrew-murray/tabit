@@ -3,12 +3,11 @@ import React from "react";
 import Phaser from "phaser";
 import notation from "../data/notation";
 import SparseTrack from "../data/SparseTrack";
+import useSize from '@react-hook/size'
+import { useTheme } from '@mui/styles';
+import useOrientation from "../common/orientation";
 
-const FONT_SIZE = 35;
-const CHAR_WIDTH = 12.1;
-const LINE_HEIGHT = 40;
-const PADDING = 10;
-const VIEWPORT_HEIGHT = 800;
+
 
 function assertSupported(instruments, tracks, config) {
   if (!Array.isArray(instruments)) {
@@ -263,13 +262,51 @@ function formatInstrumentLines(instrument, tracks, resolution, config, prefix) {
 
   return rows;
 }
+/*
+
+  {
+
+    static DEFAULT_FORMAT_CONFIG = {
+      "restMark" : "-",
+      "beatMark" : "|",
+      "undefinedMark" : "?",
+      "lineMark" : "|",
+      "numberRestMark" : "-",
+      "beatResolution" : 48,
+      "showBeatMark" : true,
+      "showBeatNumbers" : true,
+      "hideEmptyParts": true,
+      "hideMutedParts": true,
+      "expandRepeatedLines": false,
+      "smartTupletFormatting": true,
+      "compactDisplay" : false,
+      // lineResolution is typically determined on a per-pattern basis
+      // however it used to be in here, and some tests still rely on this
+      "lineResolution" : 48 * 8
+    };
+
+*/
+function overrideConfigForRender(config)
+{
+  return Object.assign(
+    {},
+    config,
+    {
+      "restMark" : " ",
+      "beatMark" : " ",
+      "lineMark" : " ",
+      "showBeatNumbers" : false,
+      "expandRepeatedLines": true
+    }
+  );
+}
 
 function preparePattern(props) {
   const { instruments, tracks, config } = props;
 
   assertSupported(instruments, tracks, config);
 
-  const resolvedConfig = config;
+  const resolvedConfig = overrideConfigForRender(config);
   const instrumentIndices = instruments.map((_, index) => index);
 
   const hidden = instruments.map((instrument) => {
@@ -326,12 +363,14 @@ function preparePattern(props) {
   const formatShortTitle = (name) =>
     name + " ".repeat(maxShortNameLength - name.length);
 
+  const includeShortName = false;
+  
   if (resolvedConfig.compactDisplay) {
     visibleInstruments.forEach((index, visibleIndex) => {
       const instrument = instruments[index];
-      const shortName = formatShortTitle(
+      const shortName = includeShortName ? formatShortTitle(
         instrument[2]?.shortName ?? ""
-      );
+      ) : "";
 
       const instrumentConfig = {
         ...resolvedConfig,
@@ -366,21 +405,29 @@ function preparePattern(props) {
     });
   }
 
-  return { rows };
+  return { rows, visibleInstruments };
 }
 
 function appendTitleRow(rows, title) {
   rows.push([{ text: String(title), underline: false, title: true }]);
 }
 
-function PhaserPattern({ instruments, tracks, config }) {
-  const mountRef = React.useRef(null);
+function PhaserPattern({ instruments, tracks, config, viewportSize }) {
 
+  const orientation = useOrientation();
+  const FONT_SIZE = 35;
+  const CHAR_WIDTH = 12.1;
+  const LINE_HEIGHT = 40;
+  const PADDING = 10;
+
+  const mountRef = React.useRef(null);
+  if (!(viewportSize !== undefined && viewportSize.width >= 0 && viewportSize.height >= 0)) return undefined;
+  const theme = useTheme();
   React.useEffect(() => {
-    if (!mountRef.current) return undefined;
+    if (!mountRef.current) return undefined;  
 
     const model = preparePattern({ instruments, tracks, config });
-
+    const instrumentNames = model.visibleInstruments.map(k => instruments[k].shortName);
     const maxChars = Math.max(
       1,
       ...model.rows.map((row) =>
@@ -388,17 +435,11 @@ function PhaserPattern({ instruments, tracks, config }) {
       )
     );
 
-    // FIXME! We need phaser to occupy the whole screen!
-    // this is the problem! 
-    const width = Math.ceil(maxChars * CHAR_WIDTH + PADDING * 2);
-    const height = Math.max(
-      LINE_HEIGHT + PADDING * 2,
-      model.rows.length * LINE_HEIGHT + PADDING * 2
-    );
-
+    const width = viewportSize.width;
+    const height = viewportSize.height;
     class PatternScene extends Phaser.Scene {
       create() {
-        this.cameras.main.setBackgroundColor("#ffffff");
+        this.cameras.main.setBackgroundColor("#775577");
 
         model.rows.forEach((segments, rowIndex) => {
           let x = PADDING;
@@ -408,7 +449,7 @@ function PhaserPattern({ instruments, tracks, config }) {
             const style = {
               fontFamily: "monospace",
               fontSize: `${FONT_SIZE}px`,
-              color: "#222222",
+              color: theme.palette.text.primary, // "#222222",
               padding: { x: 0, y: 0 }
             };
 
@@ -433,8 +474,8 @@ function PhaserPattern({ instruments, tracks, config }) {
       parent: mountRef.current,
       width,
       height,
-      backgroundColor: "#ffffff",
-      antialias: false,
+      // backgroundColor: "#775577",
+      antialias: false, // true,
       audio: { noAudio: true },
       render: {
         transparent: false,
@@ -474,4 +515,22 @@ function PhaserPattern({ instruments, tracks, config }) {
   );
 }
 
-export default React.memo(PhaserPattern);
+
+
+const StyledActivePattern = React.memo(PhaserPattern);
+
+const ComponentWithFixedSize = (props) => {
+  const target = React.useRef(null)
+  const [width, height] = useSize(target);
+  const viewportSize = {width, height};
+  return <div ref={target} style={{width: "100%", height: "100%"}} id="happy">
+    {width > 0 && height > 0 &&
+      <StyledActivePattern
+        viewportSize={viewportSize}
+        {...props}
+      />
+    }
+  </div>;
+};
+
+export default ComponentWithFixedSize;

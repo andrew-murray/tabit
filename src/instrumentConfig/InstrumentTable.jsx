@@ -16,6 +16,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import { makeStyles, withStyles } from '@mui/styles';
+import useOrientation from "./../common/orientation"
 
 import Tooltip from "../common/TabitTooltip";
 
@@ -194,28 +195,7 @@ function InstrumentTableHeader(props)
 
 export default function InstrumentTable(props)
 {
-
-  const [orientation, setOrientation] =
-    React.useState(getOrientation())
-  const updateOrientation = event => {
-    setOrientation(
-      getOrientation()
-    )
-  };
-
-  React.useEffect(() => {
-    window.addEventListener(
-      'resize',
-      updateOrientation
-    )
-    return () => {
-      window.removeEventListener(
-        'resize',
-        updateOrientation
-      )
-    }
-  }, []);
-
+  const orientation = useOrientation();
   const classes = useStyles();
 
   let [open, setOpen] = React.useState( false );

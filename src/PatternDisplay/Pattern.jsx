@@ -3,6 +3,7 @@ import Part from "./Part";
 import PartWithTitle from "./PartWithTitle";
 import { withStyles } from '@mui/styles';
 import notation from "../data/notation"
+import useSize from '@react-hook/size'
 
 const useStyles = theme => ({
   root: {
@@ -368,6 +369,8 @@ class ActivePattern extends React.Component
       || nextProps.config !== this.props.config
       || nextProps.classes !== this.props.classes
       || nextProps.modifyPatternLocation !== this.props.modifyPatternLocation
+      // not sure, if viewportSize **really** belongs here
+      || nextProps.viewportSize !== this.props.viewportSize
     )
     {
       if(window.trace)
@@ -407,16 +410,36 @@ class ActivePattern extends React.Component
   render()
   {
     return (
-      <div className={this.props.classes.root} ref={this.ref}>
+      <div className={this.props.classes.root} ref={this.ref} 
+        style={{width:this.props.viewportSize.width, height: this.props.viewportSize.height}}
+      >
         <Pattern
           instruments={this.props.instruments}
           tracks={this.props.tracks}
           config={this.props.config}
           modifyPatternLocation={this.props.modifyPatternLocation}
+          viewportSize={this.props.viewportSize}
         />
       </div>
     );
   }
 }
 
-export default withStyles(useStyles)(ActivePattern);
+const StyledActivePattern = withStyles(useStyles)(ActivePattern);
+
+const ComponentWithFixedSize = (props) => {
+  const target = React.useRef(null)
+  const [width, height] = useSize(target);
+  const viewportSize = {width, height};
+  console.log("weird")
+  console.log({vs: viewportSize})
+  console.log("thing")
+  return <StyledActivePattern
+    ref={target}
+    viewportSize={viewportSize}
+    {...props}
+    style={{width: "100%", height: "100%"}}
+  />;
+};
+
+export default ComponentWithFixedSize;
