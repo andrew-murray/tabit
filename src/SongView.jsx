@@ -1093,7 +1093,15 @@ class SongView extends React.Component
       )
     };
     return (
-      <Box className="App">
+      <Box className="App" sx={this.state.formatSettings.compactDisplay ? {
+    display: "flex",
+    flexDirection: "column",
+    width: "100%",
+    height: "100%",
+    minHeight: 0,
+    minWidth: 0,
+    overflow: "hidden"
+  } :  {} }>
         <Toolbar variant="dense"/>
         <TabitBar
           title={this.state.songData.title}
@@ -1128,9 +1136,16 @@ class SongView extends React.Component
           </Alert>
         </Snackbar>
         }
-        <div style={{display: "flex", flexGrow : 1}} />
         <Grid container>
-        <Box sx={{
+        <Box sx={ this.state.formatSettings.compactDisplay ? {
+  flex: "1 1 0",
+  minHeight: 0,
+  minWidth: 0,
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
+  width: "100%"
+} : {
           display: "flex",
           overflowX: "auto",
           flexDirection: "column",
@@ -1151,7 +1166,6 @@ class SongView extends React.Component
           />
         </Box>
         </Grid>
-        <div style={{display: "flex", flexGrow : 1}} />
         <PlaybackControls
           onPlay={this.onPlay}
           onStop={this.onStop}

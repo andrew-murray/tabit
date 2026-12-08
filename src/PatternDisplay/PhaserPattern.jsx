@@ -4,8 +4,6 @@ import Phaser from "phaser";
 import notation from "../data/notation";
 import SparseTrack from "../data/SparseTrack";
 import useSize from '@react-hook/size'
-import { useTheme } from '@mui/styles';
-import useOrientation from "../common/orientation";
 
 
 
@@ -301,236 +299,270 @@ function overrideConfigForRender(config)
   );
 }
 
-function preparePattern(props) {
-  const { instruments, tracks, config } = props;
-
+function preparePattern({ instruments, tracks, config }) {
   assertSupported(instruments, tracks, config);
 
-  const resolvedConfig = overrideConfigForRender(config);
-  const instrumentIndices = instruments.map((_, index) => index);
-
+  const renderConfig = overrideConfigForRender(config);
   const hidden = instruments.map((instrument) => {
-    const muted = resolvedConfig.hideMutedParts && instrument[3]?.muted;
-
+    const muted = renderConfig.hideMutedParts && instrument[3]?.muted;
     const empty =
-      resolvedConfig.hideEmptyParts &&
-      Object.keys(instrument[1]).every(
-        (trackID) => tracks[trackID].empty()
-      );
-
+      renderConfig.hideEmptyParts &&
+      Object.keys(instrument[1]).every((trackID) => tracks[trackID].empty());
     return Boolean(muted || empty);
   });
 
-  const visibleInstruments = instrumentIndices.filter(
-    (index) => !hidden[index]
-  );
-
-  if (visibleInstruments.length === 0) {
-    return { rows: [] };
-  }
-
-  const resolutions = instruments.map((_, index) => {
-    if (hidden[index]) return 1;
-
-    return resolvedConfig.useIndividualResolution
-      ? resolvedConfig.individualResolutions[index].resolution
-      : resolvedConfig.primaryResolution;
-  });
+  const visibleIndices = instruments
+    .map((_, index) => index)
+    .filter((index) => !hidden[index]);
 
   const allTracks = Object.values(tracks);
+  const lanes = visibleIndices.map((index) => {
+    const instrument = instruments[index];
+    const resolution = renderConfig.useIndividualResolution
+      ? renderConfig.individualResolutions[index].resolution
+      : renderConfig.primaryResolution;
 
-  for (const index of visibleInstruments) {
-    notation.validateRenderSetup(
-      instruments[index][1],
-      allTracks,
-      resolutions[index],
-      resolvedConfig
-    );
-
-    if (!(resolutions[index] > 0)) {
+    if (!(resolution > 0)) {
       throw new Error("Instrument resolution must be greater than zero");
     }
-  }
 
-  const rows = [];
-
-  const shortNameLengths = instruments.map(
-    (instrument) => instrument[2]?.shortName?.length ?? 0
-  );
-
-  const maxShortNameLength = Math.max(0, ...shortNameLengths);
-
-  const formatShortTitle = (name) =>
-    name + " ".repeat(maxShortNameLength - name.length);
-
-  const includeShortName = false;
-  
-  if (resolvedConfig.compactDisplay) {
-    visibleInstruments.forEach((index, visibleIndex) => {
-      const instrument = instruments[index];
-      const shortName = includeShortName ? formatShortTitle(
-        instrument[2]?.shortName ?? ""
-      ) : "";
-
-      const instrumentConfig = {
-        ...resolvedConfig,
-        ...(visibleIndex > 0 ? { showBeatNumbers: false } : {})
-      };
-
-      rows.push(
-        ...formatInstrumentLines(
-          instrument[1],
-          tracks,
-          resolutions[index],
-          instrumentConfig,
-          shortName
-        )
-      );
-    });
-  } else {
-    visibleInstruments.forEach((index) => {
-      const instrument = instruments[index];
-
-      appendTitleRow(rows, instrument[0]);
-
-      rows.push(
-        ...formatInstrumentLines(
-          instrument[1],
-          tracks,
-          resolutions[index],
-          resolvedConfig,
-          ""
-        )
-      );
-    });
-  }
-
-  return { rows, visibleInstruments };
-}
-
-function appendTitleRow(rows, title) {
-  rows.push([{ text: String(title), underline: false, title: true }]);
-}
-
-function PhaserPattern({ instruments, tracks, config, viewportSize }) {
-
-  const orientation = useOrientation();
-  const FONT_SIZE = 35;
-  const CHAR_WIDTH = 12.1;
-  const LINE_HEIGHT = 40;
-  const PADDING = 10;
-
-  const mountRef = React.useRef(null);
-  if (!(viewportSize !== undefined && viewportSize.width >= 0 && viewportSize.height >= 0)) return undefined;
-  const theme = useTheme();
-  React.useEffect(() => {
-    if (!mountRef.current) return undefined;  
-
-    const model = preparePattern({ instruments, tracks, config });
-    const instrumentNames = model.visibleInstruments.map(k => instruments[k].shortName);
-    const maxChars = Math.max(
-      1,
-      ...model.rows.map((row) =>
-        row.reduce((sum, segment) => sum + segment.text.length, 0)
-      )
+    notation.validateRenderSetup(
+      instrument[1], allTracks, resolution, renderConfig
     );
 
-    const width = viewportSize.width;
-    const height = viewportSize.height;
-    class PatternScene extends Phaser.Scene {
-      create() {
-        this.cameras.main.setBackgroundColor("#775577");
+    return {
+      name: instrument[2]?.shortName || instrument[0],
+      rows: formatInstrumentLines(
+        instrument[1], tracks, resolution, renderConfig, ""
+      )
+    };
+  });
 
-        model.rows.forEach((segments, rowIndex) => {
-          let x = PADDING;
-          const y = PADDING + rowIndex * LINE_HEIGHT;
+  return { lanes };
+}
 
+const FONT_SIZE = 35;
+const LINE_HEIGHT = 40;
+const LANE_GAP = 16;
+const TILE_GAP = 36;
+const TEXT_COLOR = "#eeeeee";
+const BACKGROUND_COLOR = "#171717";
+
+class PatternScene extends Phaser.Scene {
+  constructor() {
+    super({ key: "PatternScene" });
+    this.scrollOffset = 0;
+    this.tileWidth = 1;
+    this.scrollSpeed = 42;
+    this.model = { lanes: [] };
+  }
+
+  create() {
+    this.cameras.main.setBackgroundColor(BACKGROUND_COLOR);
+    this.notationContainer = this.add.container(0, 0);
+    this.overlayContainer = this.add.container(0, 0);
+
+    if (this.portrait) {
+      this.rotationRoot = this.add.container(this.screenWidth, 0);
+      this.rotationRoot.setRotation(Math.PI / 2);
+      this.rotationRoot.add([this.notationContainer, this.overlayContainer]);
+    }
+
+    this.sceneReady = true;
+    this.drawModel(this.model);
+    if (this.onReady) this.onReady(this);
+  }
+
+  setModel(model) {
+    this.model = model;
+    if (this.sceneReady) this.drawModel(model);
+  }
+
+  drawModel(model) {
+    this.notationContainer.removeAll(true);
+    this.overlayContainer.removeAll(true);
+
+    const width = this.logicalWidth;
+    const height = this.logicalHeight;
+    if (!(width > 0) || !(height > 0) || model.lanes.length === 0) {
+      this.tileWidth = 1;
+      this.scrollOffset = 0;
+      return;
+    }
+
+    const laneHeights = model.lanes.map(
+      (lane) => Math.max(1, lane.rows.length) * LINE_HEIGHT + LANE_GAP
+    );
+    const totalHeight = laneHeights.reduce((sum, value) => sum + value, 0);
+    let laneY = Math.max(12, (height - totalHeight) / 2);
+
+    const laneLayouts = model.lanes.map((lane, index) => {
+      const layout = { lane, y: laneY, height: laneHeights[index] };
+      laneY += laneHeights[index];
+      return layout;
+    });
+
+    const textStyle = {
+      fontFamily: "monospace",
+      fontSize: `${FONT_SIZE}px`,
+      color: TEXT_COLOR,
+      padding: { x: 0, y: 0 }
+    };
+
+    const drawTile = (offsetX) => {
+      let widest = 0;
+      laneLayouts.forEach(({ lane, y }) => {
+        lane.rows.forEach((segments, rowIndex) => {
+          let x = offsetX;
+          const rowY = y + rowIndex * LINE_HEIGHT;
           segments.forEach((segment) => {
-            const style = {
-              fontFamily: "monospace",
-              fontSize: `${FONT_SIZE}px`,
-              color: theme.palette.text.primary, // "#222222",
-              padding: { x: 0, y: 0 }
-            };
-
+            if (!segment.text) return;
+            const style = { ...textStyle };
             if (segment.underline) {
-              style.underline = {
-                color: "#222222",
-                thickness: 1
-              };
+              style.underline = { color: TEXT_COLOR, thickness: 1 };
             }
-
-            const text = this.add.text(x, y, segment.text, style);
-
-            // Phaser's monospace font metrics determine the next position.
+            const text = this.add.text(x, rowY, segment.text, style);
+            text.setOrigin(0, 0);
+            this.notationContainer.add(text);
             x += text.width;
           });
+          widest = Math.max(widest, x - offsetX);
         });
+      });
+      return widest;
+    };
+
+    const measuredWidth = drawTile(0);
+    const nextTileWidth = Math.max(1, measuredWidth + TILE_GAP);
+    const copies = Math.ceil(width / nextTileWidth) + 2;
+    for (let i = 1; i < copies; i++) drawTile(i * nextTileWidth);
+
+    this.scrollOffset %= nextTileWidth;
+    this.tileWidth = nextTileWidth;
+    this.notationContainer.x = -this.scrollOffset;
+
+    const barX = width * this.barPosition;
+    const labelTexts = laneLayouts.map(({ lane, y, height: laneHeight }) => {
+      const label = this.add.text(
+        barX, y + laneHeight / 2, lane.name, textStyle
+      );
+      label.setOrigin(0.5, 0.5);
+      this.overlayContainer.add(label);
+      return label;
+    });
+
+    const labelWidth = Math.max(0, ...labelTexts.map((label) => label.width));
+    const backing = this.add.rectangle(
+      barX, height / 2, labelWidth + 24, height, 0x171717, 1
+    );
+    backing.setOrigin(0.5, 0.5);
+    this.overlayContainer.addAt(backing, 0);
+
+    const marker = this.add.graphics();
+    marker.lineStyle(2, 0xffffff, 0.9);
+    marker.lineBetween(barX, 0, barX, height);
+    this.overlayContainer.add(marker);
+    this.overlayContainer.bringToTop(marker);
+    labelTexts.forEach((label) => this.overlayContainer.bringToTop(label));
+  }
+
+  update(_time, delta) {
+    if (!this.notationContainer || this.tileWidth <= 0) return;
+    this.scrollOffset =
+      (this.scrollOffset + (this.scrollSpeed * delta) / 1000) % this.tileWidth;
+    this.notationContainer.x = -this.scrollOffset;
+  }
+}
+
+function PhaserPattern({
+  instruments,
+  tracks,
+  config,
+  width,
+  height,
+  barPosition = 1 / 3,
+  scrollSpeed = 42
+}) {
+  const mountRef = React.useRef(null);
+  const sceneRef = React.useRef(null);
+  const latestRef = React.useRef(null);
+
+  const model = React.useMemo(
+    () => preparePattern({ instruments, tracks, config }),
+    [instruments, tracks, config]
+  );
+  const position = Math.max(0.05, Math.min(0.95, barPosition));
+  latestRef.current = { model, position, scrollSpeed };
+
+  // Create the Phaser game only for a real mount/viewport-size change.
+  // Data/config changes are handled by the separate scene-update effect below.
+  React.useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount || !(width > 0) || !(height > 0)) return undefined;
+
+    const portrait = height > width;
+    class ActivePatternScene extends PatternScene {
+      create() {
+        this.portrait = portrait;
+        this.screenWidth = width;
+        this.logicalWidth = portrait ? height : width;
+        this.logicalHeight = portrait ? width : height;
+        this.barPosition = latestRef.current.position;
+        this.scrollSpeed = latestRef.current.scrollSpeed;
+        super.create();
+        this.setModel(latestRef.current.model);
+        sceneRef.current = this;
       }
     }
 
     const game = new Phaser.Game({
       type: Phaser.CANVAS,
-      parent: mountRef.current,
+      parent: mount,
       width,
       height,
-      // backgroundColor: "#775577",
-      antialias: false, // true,
+      backgroundColor: BACKGROUND_COLOR,
+      antialias: false,
       audio: { noAudio: true },
-      render: {
-        transparent: false,
-        pixelArt: false
-      },
-      scale: {
-        mode: Phaser.Scale.NONE,
-        width,
-        height
-      },
-      scene: PatternScene
+      render: { transparent: false, pixelArt: false },
+      scale: { mode: Phaser.Scale.NONE, width, height },
+      scene: ActivePatternScene
     });
 
     return () => {
+      sceneRef.current = null;
       game.destroy(true);
     };
-  }, [instruments, tracks, config]);
+  }, [width, height]);
+
+  // This effect runs when notation, names, configuration or controls change.
+  // It updates display objects in the existing scene; it never destroys Phaser.
+  React.useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    scene.barPosition = position;
+    scene.scrollSpeed = scrollSpeed;
+    scene.setModel(model);
+  }, [model, position, scrollSpeed]);
 
   return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        overflow: "auto",
-        margin: "auto",
-        textAlign: "left"
-      }}
-    >
-      <div
-        ref={mountRef}
-        style={{
-          width: "max-content",
-          minWidth: "100%"
-        }}
-      />
+    <div style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, overflow: "hidden", position: "relative" }}>
+      <div ref={mountRef} style={{ width: "100%", height: "100%", overflow: "hidden" }} />
     </div>
   );
 }
 
-
-
 const StyledActivePattern = React.memo(PhaserPattern);
 
 const ComponentWithFixedSize = (props) => {
-  const target = React.useRef(null)
-  const [width, height] = useSize(target);
-  const viewportSize = {width, height};
-  return <div ref={target} style={{width: "100%", height: "100%"}} id="happy">
-    {width > 0 && height > 0 &&
-      <StyledActivePattern
-        viewportSize={viewportSize}
-        {...props}
-      />
-    }
-  </div>;
+  const target = React.useRef(null);
+  const [width, height] = [1600, 600]; // useSize(target);
+  return (
+    <div ref={target} style={{ width: "100%", height: "100%" }}>
+      {width > 0 && height > 0 && (
+        <StyledActivePattern width={width} height={height} {...props} />
+      )}
+    </div>
+  );
 };
 
 export default ComponentWithFixedSize;
