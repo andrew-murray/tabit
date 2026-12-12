@@ -299,7 +299,7 @@ function overrideConfigForRender(config)
   );
 }
 
-function preparePattern({ instruments, tracks, config }) {
+function preparePattern({ instruments, tracks, config, patternLength }) {
   assertSupported(instruments, tracks, config);
 
   const renderConfig = overrideConfigForRender(config);
@@ -338,15 +338,36 @@ function preparePattern({ instruments, tracks, config }) {
     };
   });
 
-  return { lanes };
+  return { lanes, length: patternLength };
 }
 
 const FONT_SIZE = 35;
-const LINE_HEIGHT = 40;
-const LANE_GAP = 16;
+const LINE_HEIGHT = 42;
+const LANE_GAP = 18;
 const TILE_GAP = 36;
-const TEXT_COLOR = "#eeeeee";
-const BACKGROUND_COLOR = "#171717";
+const BACKGROUND_COLOR = "#111820";
+const PALETTE = {
+  background: 0x111820,
+  panel: 0x1b2731,
+  panelBorder: 0x344653,
+  text: "#e5edf0",
+  muted: "#8da2ad",
+  accent: "#79dfbd",
+  separator: 0x344653,
+};
+
+const FONT_OPTIONS = [
+  { id: "share", label: "SHARE TECH", family: '"Share Tech Mono", monospace' },
+  { id: "sono", label: "SONO", family: '"Sono", monospace' },
+  { id: "vt", label: "VT323", family: '"VT323", monospace' },
+];
+
+const EFFECT_OPTIONS = [
+  { id: "clean", label: "CLEAN" },
+  { id: "glow", label: "GLOW" },
+  { id: "shadow", label: "SHADOW" },
+  { id: "outline", label: "OUTLINE" },
+];
 
 class PatternScene extends Phaser.Scene {
   constructor() {
@@ -355,6 +376,8 @@ class PatternScene extends Phaser.Scene {
     this.tileWidth = 1;
     this.scrollSpeed = 42;
     this.model = { lanes: [] };
+    this.fontId = "share";
+    this.effectId = "glow";
   }
 
   create() {
@@ -368,6 +391,16 @@ class PatternScene extends Phaser.Scene {
       this.rotationRoot.add([this.notationContainer, this.overlayContainer]);
     }
 
+    this.input.on("gameobjectdown", (_pointer, gameObject) => {
+      if (gameObject?.controlType === "font") {
+        this.fontId = gameObject.controlValue;
+        this.drawModel(this.model);
+      } else if (gameObject?.controlType === "effect") {
+        this.effectId = gameObject.controlValue;
+        this.drawModel(this.model);
+      }
+    });
+
     this.sceneReady = true;
     this.drawModel(this.model);
     if (this.onReady) this.onReady(this);
@@ -378,23 +411,116 @@ class PatternScene extends Phaser.Scene {
     if (this.sceneReady) this.drawModel(model);
   }
 
+  setTimeParameters({patternTime, time, bpm})
+  {
+    this.lastSyncPatternTime = patternTime;
+    this.lastSyncAbsTime = time;
+    this.lastSyncBpm = bpm;
+  }
+
+  getFont() {
+    return FONT_OPTIONS.find((font) => font.id === this.fontId) || FONT_OPTIONS[0];
+  }
+
+  styleText(text, style) {
+    if (this.effectId === "glow") {
+      text.setShadow(0, 0, "#55e2b3", 5, false, true);
+    } else if (this.effectId === "shadow") {
+      text.setShadow(2, 3, "#000000", 4, false, true);
+    } else if (this.effectId === "outline") {
+      text.setStroke("#79dfbd", 1.25);
+    }
+    return text;
+  }
+
+  addControlButton(x, y, label, type, value, selected, width) {
+    const fill = selected ? 0x29483f : PALETTE.panel;
+    const stroke = selected ? 0x79dfbd : PALETTE.panelBorder;
+    const bg = this.add.rectangle(x, y, width, 27, fill, 1)
+      .setStrokeStyle(1, stroke, 1)
+      .setInteractive({ useHandCursor: true });
+    bg.controlType = type;
+    bg.controlValue = value;
+
+    const text = this.add.text(x, y, label, {
+      fontFamily: '"Share Tech Mono", monospace',
+      fontSize: "11px",
+      color: selected ? "#a4f1d5" : PALETTE.muted,
+      padding: { x: 0, y: 0 },
+    }).setOrigin(0.5);
+    text.setInteractive({ useHandCursor: true });
+    text.controlType = type;
+    text.controlValue = value;
+    this.overlayContainer.add([bg, text]);
+  }
+
+  drawControlPanel(width) {
+    const x = width - 580;
+    const y = 86;
+    const panelWidth = Math.min(width - 28, 580);
+    const panelHeight = 86;
+    const panel = this.add.rectangle(
+      x + panelWidth / 2, y + panelHeight / 2,
+      panelWidth, panelHeight, PALETTE.panel, 0.96
+    ).setOrigin(0.5).setStrokeStyle(1, PALETTE.panelBorder, 0.9);
+    this.overlayContainer.add(panel);
+
+    const heading = this.add.text(x + 12, y + 8, "TYPE / RENDER", {
+      fontFamily: '"Share Tech Mono", monospace',
+      fontSize: "10px",
+      color: PALETTE.muted,
+      letterSpacing: 1,
+    });
+    this.overlayContainer.add(heading);
+
+    const fontGap = 6;
+    const fontWidths = [96, 65, 65];
+    let cursor = x + 12;
+    const fontY = y + 35;
+    FONT_OPTIONS.forEach((font, index) => {
+      const w = fontWidths[index];
+      this.addControlButton(
+        cursor + w / 2, fontY, font.label, "font", font.id,
+        this.fontId === font.id, w
+      );
+      cursor += w + fontGap;
+    });
+
+    cursor = x + 12;
+    const effectY = y + 67;
+    EFFECT_OPTIONS.forEach((effect) => {
+      const w = effect.id === "shadow" ? 60 : effect.id === "outline" ? 54 : 50;
+      this.addControlButton(
+        cursor + w / 2, effectY, effect.label, "effect", effect.id,
+        this.effectId === effect.id, w
+      );
+      cursor += w + 5;
+    });
+  }
+
   drawModel(model) {
     this.notationContainer.removeAll(true);
     this.overlayContainer.removeAll(true);
 
     const width = this.logicalWidth;
     const height = this.logicalHeight;
-    if (!(width > 0) || !(height > 0) || model.lanes.length === 0) {
+    if (!(width > 0) || !(height > 0)) return;
+
+    this.drawControlPanel(width);
+
+    if (!model.lanes.length) {
       this.tileWidth = 1;
       this.scrollOffset = 0;
+      this.beatWidth = 1;
       return;
     }
 
+    const topInset = 116;
     const laneHeights = model.lanes.map(
       (lane) => Math.max(1, lane.rows.length) * LINE_HEIGHT + LANE_GAP
     );
     const totalHeight = laneHeights.reduce((sum, value) => sum + value, 0);
-    let laneY = Math.max(12, (height - totalHeight) / 2);
+    let laneY = topInset + Math.max(8, (height - topInset - totalHeight) / 2);
 
     const laneLayouts = model.lanes.map((lane, index) => {
       const layout = { lane, y: laneY, height: laneHeights[index] };
@@ -402,27 +528,57 @@ class PatternScene extends Phaser.Scene {
       return layout;
     });
 
+    const selectedFont = this.getFont();
     const textStyle = {
-      fontFamily: "monospace",
+      fontFamily: selectedFont.family,
       fontSize: `${FONT_SIZE}px`,
-      color: TEXT_COLOR,
-      padding: { x: 0, y: 0 }
+      color: PALETTE.text,
+      padding: { x: 0, y: 0 },
     };
 
+    const barX = width * this.barPosition;
+    // this should only ever run once, so while loop seems acceptable
+    // though this definitely feels like we could right a one-liner
+    while (this.scrollOffset > barX)
+    {
+      this.scrollOffset -= nextTileWidth;
+    }
     const drawTile = (offsetX) => {
       let widest = 0;
+      // using the old value? FIXME?
+      let currentBeat = false;
+      if (this.scrollOffset !== undefined && this.tileWidth !== undefined)
+      {
+        const realPatternStartPosition = (offsetX - barX) - this.scrollOffset;
+        if (offsetX === barX)
+        {
+          console.log({realPatternStartPosition, offsetX, barX, scrollPosition: this.scrollPosition});
+        }
+        currentBeat = (realPatternStartPosition >= -this.tileWidth) && (realPatternStartPosition <= (2 * this.beatWidth));
+      }
       laneLayouts.forEach(({ lane, y }) => {
         lane.rows.forEach((segments, rowIndex) => {
+          // todo: i don't fully understand
+          // I think we constantly redraw all tiles on every update
+          // but it looks like we then, just move the whole container
           let x = offsetX;
           const rowY = y + rowIndex * LINE_HEIGHT;
           segments.forEach((segment) => {
             if (!segment.text) return;
             const style = { ...textStyle };
             if (segment.underline) {
-              style.underline = { color: TEXT_COLOR, thickness: 1 };
+              style.underline = { color: PALETTE.accent, thickness: 1 };
             }
             const text = this.add.text(x, rowY, segment.text, style);
             text.setOrigin(0, 0);
+            if (currentBeat)
+            {
+              text.setShadow(0, 0, "#e05a25", 5, false, true);
+            }
+            else
+            {
+              this.styleText(text, style);
+            }
             this.notationContainer.add(text);
             x += text.width;
           });
@@ -431,36 +587,53 @@ class PatternScene extends Phaser.Scene {
       });
       return widest;
     };
-
-    const measuredWidth = drawTile(0);
+    const measuredWidth = drawTile(barX);
     const nextTileWidth = Math.max(1, measuredWidth + TILE_GAP);
+    // TODO: +2 seems wrong? Surely Math.ceil covers it?
     const copies = Math.ceil(width / nextTileWidth) + 2;
-    for (let i = 1; i < copies; i++) drawTile(i * nextTileWidth);
-
-    this.scrollOffset %= nextTileWidth;
+    for (let i = 1; i < copies; i++) {
+      // todo: skip if forever-offscreen? I suppose things can't be forever off-screen?
+      drawTile(barX + (i* nextTileWidth));
+    }
+    // this.scrollOffset %= nextTileWidth;
     this.tileWidth = nextTileWidth;
+    this.beatWidth = nextTileWidth / (model.length / 48.0);
     this.notationContainer.x = -this.scrollOffset;
 
-    const barX = width * this.barPosition;
+    // Fine separators establish track lanes without boxing in the notation.
+    const separators = this.add.graphics();
+    separators.lineStyle(1, PALETTE.separator, 0.78);
+    laneLayouts.forEach(({ y, height: laneHeight }) => {
+      separators.lineBetween(
+        12, y + laneHeight - LANE_GAP / 2,
+        width - 12, y + laneHeight - LANE_GAP / 2
+      );
+    });
+    this.overlayContainer.add(separators);
+
+    // Keep the lane label attached to the fixed reading position, but avoid
+    // the previous opaque full-height strip through the scrolling notation.
     const labelTexts = laneLayouts.map(({ lane, y, height: laneHeight }) => {
       const label = this.add.text(
-        barX, y + laneHeight / 2, lane.name, textStyle
+        barX, y + laneHeight / 2, lane.name.toUpperCase(), {
+          fontFamily: '"Sono", monospace',
+          fontSize: "12px",
+          color: PALETTE.accent,
+          backgroundColor: "#17242b",
+          padding: { x: 7, y: 5 },
+        }
       );
       label.setOrigin(0.5, 0.5);
       this.overlayContainer.add(label);
       return label;
     });
 
-    const labelWidth = Math.max(0, ...labelTexts.map((label) => label.width));
-    const backing = this.add.rectangle(
-      barX, height / 2, labelWidth + 24, height, 0x171717, 1
-    );
-    backing.setOrigin(0.5, 0.5);
-    this.overlayContainer.addAt(backing, 0);
-
     const marker = this.add.graphics();
-    marker.lineStyle(2, 0xffffff, 0.9);
-    marker.lineBetween(barX, 0, barX, height);
+    marker.lineStyle(1, 0x79dfbd, 0.72);
+    marker.lineBetween(barX, topInset - 5, barX, height - 12);
+    marker.fillStyle(0x79dfbd, 1);
+    marker.fillTriangle(barX - 5, topInset - 5, barX + 5, topInset - 5, barX, topInset + 2);
+    marker.fillTriangle(barX - 5, height - 12, barX + 5, height - 12, barX, height - 19);
     this.overlayContainer.add(marker);
     this.overlayContainer.bringToTop(marker);
     labelTexts.forEach((label) => this.overlayContainer.bringToTop(label));
@@ -468,11 +641,88 @@ class PatternScene extends Phaser.Scene {
 
   update(_time, delta) {
     if (!this.notationContainer || this.tileWidth <= 0) return;
-    this.scrollOffset =
-      (this.scrollOffset + (this.scrollSpeed * delta) / 1000) % this.tileWidth;
-    this.notationContainer.x = -this.scrollOffset;
+    if (this.patternTime === null)
+    {
+      this.scrollOffset = 0;
+      this.notationContainer.x = 0;
+      return;
+    }
+
+    // console.log({})
+    const currentAbsTime = Date.now()/1000.0;
+    const lastSyncAbsTime = this.lastUpdateTime/1000.0;
+    // let's pretend that this includes pattern loops,
+    // so we don't have to deal with it
+    // maybe, because we repeat the pattern, this will be invisible?
+    const lastSyncPatternTime = this.patternTime;
+    const lastSyncBpm = this.tempo;
+
+    const timeSinceLastSync = (currentAbsTime - lastSyncAbsTime);
+    // console.log({lastUpdateTime: this.lastUpdateTime, patternTime: this.patternTime, timeSinceLastSync})
+    // todo: this won't deal with varying bpm correctly.
+    // perhaps, we can just ignore it?
+    const targetPatternTime = lastSyncPatternTime + 48 * (timeSinceLastSync * (lastSyncBpm / 60.0));
+    const targetPatternBeats = targetPatternTime/48.0;
+    // this is what the ai wrote originally
+    {
+      // this.scrollOffset =
+      //    (this.scrollOffset + (this.scrollSpeed * delta) / 1000) % this.tileWidth;
+      // this.notationContainer.x = -this.scrollOffset;
+    }
+    {
+      const width = this.logicalWidth;
+      const barX = width * this.barPosition;
+      // console.log({beatWidth: this.beatWidth, lastSyncBpm, targetPatternBeats, timeSinceLastSync});
+
+      this.scrollOffset = (targetPatternBeats * this.beatWidth);
+      // how to make this a one-liner? I don't know
+      while (this.scrollOffset > barX)
+      {
+        this.scrollOffset -= nextTileWidth;
+      }
+      this.notationContainer.x = -this.scrollOffset;
+    }
   }
 }
+
+function loadPatternFonts() {
+  if (typeof document === "undefined") return Promise.resolve();
+  const id = "phaser-pattern-google-fonts";
+  let stylesheetReady = Promise.resolve();
+  if (!document.getElementById(id)) {
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Sono:wght@300..700&family=VT323&display=swap";
+    stylesheetReady = new Promise((resolve) => {
+      link.onload = resolve;
+      link.onerror = resolve; // Keep the monospace fallback usable offline.
+      document.head.appendChild(link);
+    });
+  }
+  return stylesheetReady.then(() => {
+    if (!document.fonts?.load) return undefined;
+    return Promise.all([
+      document.fonts.load('35px "Share Tech Mono"'),
+      document.fonts.load('35px "Sono"'),
+      document.fonts.load('35px "VT323"'),
+    ]).then(() => undefined);
+  });
+}
+
+function DynamicCanvas({
+  width,
+  height,
+  mountRef
+})
+{
+  return <div style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, overflow: "hidden", position: "relative" }}>
+    <div ref={mountRef} style={{ width: width, height: height, overflow: "hidden" }} />
+  </div>
+};
+
+const CachedCanvas = React.memo(DynamicCanvas);
 
 function PhaserPattern({
   instruments,
@@ -480,82 +730,107 @@ function PhaserPattern({
   config,
   width,
   height,
+  patternTime,
+  patternLength,
+  tempo,
   barPosition = 1 / 3,
   scrollSpeed = 42
 }) {
+  console.log({inputPatternTime: patternTime, inputTempo: tempo})
   const mountRef = React.useRef(null);
   const sceneRef = React.useRef(null);
   const latestRef = React.useRef(null);
 
   const model = React.useMemo(
-    () => preparePattern({ instruments, tracks, config }),
-    [instruments, tracks, config]
+    () => preparePattern({ instruments, tracks, config, patternLength }),
+    [instruments, tracks, config, patternLength]
   );
   const position = Math.max(0.05, Math.min(0.95, barPosition));
-  latestRef.current = { model, position, scrollSpeed };
 
-  // Create the Phaser game only for a real mount/viewport-size change.
-  // Data/config changes are handled by the separate scene-update effect below.
+  // todo: this isn't quite correct
+  // there's various times we'll have to resync I think?
+  // also - are we playing? For example?
+  const lastUpdateTime = React.useMemo(
+    ()=>{
+      return Date.now();
+    },
+    [patternTime]
+  );
+
+  latestRef.current = { model, position, scrollSpeed, patternTime, tempo, lastUpdateTime };
+
   React.useEffect(() => {
     const mount = mountRef.current;
     if (!mount || !(width > 0) || !(height > 0)) return undefined;
 
-    const portrait = height > width;
-    class ActivePatternScene extends PatternScene {
-      create() {
-        this.portrait = portrait;
-        this.screenWidth = width;
-        this.logicalWidth = portrait ? height : width;
-        this.logicalHeight = portrait ? width : height;
-        this.barPosition = latestRef.current.position;
-        this.scrollSpeed = latestRef.current.scrollSpeed;
-        super.create();
-        this.setModel(latestRef.current.model);
-        sceneRef.current = this;
-      }
-    }
+    let cancelled = false;
+    let game = null;
 
-    const game = new Phaser.Game({
-      type: Phaser.CANVAS,
-      parent: mount,
-      width,
-      height,
-      backgroundColor: BACKGROUND_COLOR,
-      antialias: false,
-      audio: { noAudio: true },
-      render: { transparent: false, pixelArt: false },
-      scale: { mode: Phaser.Scale.NONE, width, height },
-      scene: ActivePatternScene
+    loadPatternFonts().then(() => {
+      if (cancelled || !mountRef.current) return;
+
+      const portrait = height > width;
+      class ActivePatternScene extends PatternScene {
+        create() {
+          this.portrait = portrait;
+          this.screenWidth = width;
+          this.logicalWidth = portrait ? height : width;
+          this.logicalHeight = portrait ? width : height;
+          this.barPosition = latestRef.current.position;
+          this.scrollSpeed = latestRef.current.scrollSpeed;
+          this.tempo = latestRef.current.tempo;
+          this.patternTime = latestRef.current.patternTime;
+          this.lastUpdateTime = latestRef.current.lastUpdateTime;
+          super.create();
+          this.setModel(latestRef.current.model);
+          sceneRef.current = this;
+        }
+      }
+
+      game = new Phaser.Game({
+        type: Phaser.CANVAS,
+        parent: mount,
+        width,
+        height,
+        backgroundColor: BACKGROUND_COLOR,
+        antialias: true,
+        audio: { noAudio: true },
+        render: { transparent: false, pixelArt: false },
+        scale: { mode: Phaser.Scale.FIT, width, height },
+        scene: ActivePatternScene
+      });
     });
 
     return () => {
+      cancelled = true;
       sceneRef.current = null;
-      game.destroy(true);
+      if (game) game.destroy(true);
     };
   }, [width, height]);
 
-  // This effect runs when notation, names, configuration or controls change.
-  // It updates display objects in the existing scene; it never destroys Phaser.
   React.useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
     scene.barPosition = position;
     scene.scrollSpeed = scrollSpeed;
+    scene.patternTime = patternTime;
+    scene.tempo = tempo;
+    scene.lastUpdateTime = lastUpdateTime;
     scene.setModel(model);
-  }, [model, position, scrollSpeed]);
+  }, [model, patternTime, tempo]);
 
-  return (
-    <div style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, overflow: "hidden", position: "relative" }}>
-      <div ref={mountRef} style={{ width: "100%", height: "100%", overflow: "hidden" }} />
-    </div>
-  );
+  return <CachedCanvas
+    width={width}
+    height={height}
+    mountRef={mountRef}
+  />;
 }
 
 const StyledActivePattern = React.memo(PhaserPattern);
 
 const ComponentWithFixedSize = (props) => {
   const target = React.useRef(null);
-  const [width, height] = [1600, 600]; // useSize(target);
+  const [width, height] = useSize(target);
   return (
     <div ref={target} style={{ width: "100%", height: "100%" }}>
       {width > 0 && height > 0 && (

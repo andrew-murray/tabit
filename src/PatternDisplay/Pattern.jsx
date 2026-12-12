@@ -419,6 +419,7 @@ class ActivePattern extends React.Component
           config={this.props.config}
           modifyPatternLocation={this.props.modifyPatternLocation}
           viewportSize={this.props.viewportSize}
+          patternTime={this.props.patternTime}
         />
       </div>
     );

@@ -219,10 +219,11 @@ class LocalStorageSongView extends React.Component
       error: err === undefined ? undefined : err.toString()
     });
   }
-
+  /*
   componentDidCatch = (err, info)  => {
     this.navigateHomeWithError(err);
   }
+    */
 
   componentDidMount = () =>
   {

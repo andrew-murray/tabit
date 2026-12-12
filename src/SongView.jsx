@@ -88,7 +88,12 @@ class SongView extends React.Component
       const currentBeatResolution = this.state.patternSettings[this.state.selectedPattern].beatResolution;
       const currentBeat = Math.floor(this.state.patternTime / currentBeatResolution);
       const nextBeat =  Math.floor(time / currentBeatResolution);
-      if( nullCheck || currentBeat !== nextBeat )
+      // FIXME!
+      // We used to skip updating the state, if it's not the nextBeat
+      // But the phaser-render, wants to update more frequently really,
+      // I should probably smooth the updates more, but more frequent syncing, the less jumpy
+      // if( nullCheck || currentBeat !== nextBeat )
+      if (nullCheck || time !== this.state.patternTime)
       {
         if(window.trace)
         {
@@ -1141,6 +1146,7 @@ class SongView extends React.Component
   flex: "1 1 0",
   minHeight: 0,
   minWidth: 0,
+  height: 600,
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
@@ -1152,13 +1158,15 @@ class SongView extends React.Component
           justifyContent: "safe center",
           width: "100%",
           maxWidth: "100%",
+          height: 600,
           // TODO: THIS IS MADNESS - NEED BETTER THING FOR THE HEIGHT
-          minHeight: 400,
+          minHeight: 100,
           pb: 1
         }}>
           <Pattern
             instruments={this.state.songData.instruments}
             tracks={pattern.instrumentTracks}
+            patternLength={pattern.size}
             config={resolvedSettings}
             patternTime={this.state.patternTime}
             modifyPatternLocation={(this.state.interactive && !this.state.locked) ? this.cycleCellContent : undefined}
