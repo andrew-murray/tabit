@@ -99,7 +99,7 @@ class SongbookScreen extends React.Component
         <TabitBar
           title="tabit"
           OutLink={'/'}
-          OutIcon={<HomeIcon />}
+          OutIcon={HomeIcon}
           onShare={undefined} // to be implemented
           onDownload={undefined} // this could be implemented
           locked={!this.state.editing}

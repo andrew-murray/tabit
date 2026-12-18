@@ -33,6 +33,8 @@ function TabitBar(props) {
   }
 
   // render app bar on top for desktop,
+  const OutIcon = props.OutIcon;
+
   return (
     <AppBar position="fixed"
       sx={{backgroundColor: "primary.main", zIndex: (theme)=> theme.zIndex.drawer + (isMobile ? 0 : 20)}}
@@ -44,7 +46,7 @@ function TabitBar(props) {
           component={Link}
           to={props.OutLink}
           >
-          {props.OutIcon}
+          <OutIcon/>
         </IconButton>
         {props.patternsToggle &&
           <Tooltip
