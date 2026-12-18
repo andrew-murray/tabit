@@ -31,6 +31,16 @@ const makeResolvedSettings = memoizeOne( (globalSettings, patternSettings) => {
   return resolvedSettings;
 });
 
+const makeNeverGlobalFormatSettings = memoizeOne( (formatSettings) => {
+  const forbidden = new Set([
+    "beatResolution",
+    "lineResolution"
+  ]);
+  return Object.fromEntries(Object.entries(formatSettings).filter(
+    (entry => !forbidden.has(entry[0])
+  )));
+});
+
 const firstPattern = (songData) =>
 {
   const index = songData?.patternDisplayOrder.findIndex(x => x === 0);
@@ -1063,6 +1073,22 @@ class SongView extends React.Component
     });
   }
 
+  queuePattern = (index) =>
+  {
+    this.setState(
+      {
+        nextTransition: {
+          kind: "next",
+          patternIndex: index
+        },
+        transitionMessage: `Pattern ${this.state.songData.patterns[index].name} queued.`
+      },
+      () => {
+        this.audio.setPatternEndCallback(this.onPatternEnd);
+      }
+    )
+  }
+
   render()
   {
     const pattern = this.state.songData.patterns[
@@ -1072,31 +1098,9 @@ class SongView extends React.Component
     const resolvedSettings = makeResolvedSettings( this.state.formatSettings, patternSpecifics );
     const instrumentConfigColumns = isMobile ? 12 : 8;
     
-    const neverGlobal = (formatSettings) =>
-    {
-      const forbidden = new Set([
-        "beatResolution",
-        "lineResolution"
-      ]);
-      return Object.fromEntries(Object.entries(formatSettings).filter(
-        (entry => !forbidden.has(entry[0])
-      )));
-    };
-
-    const queuePattern = (index) => {
-      this.setState(
-        {
-          nextTransition: {
-            kind: "next",
-            patternIndex: index
-          },
-          transitionMessage: `Pattern ${this.state.songData.patterns[index].name} queued.`
-        },
-        () => {
-          this.audio.setPatternEndCallback(this.onPatternEnd);
-        }
-      )
-    };
+    const neverGlobalFormatSettings = makeNeverGlobalFormatSettings(
+      this.state.formatSettings
+    );
     return (
       <Box className="App" sx={this.state.formatSettings.compactDisplay ? {
     display: "flex",
@@ -1216,7 +1220,7 @@ class SongView extends React.Component
           selectPattern={this.selectPatternDisplayIndex}
           onRemove={!this.state.locked ? this.removePattern : undefined}
           onAdd={!this.state.locked ? this.openPatternCreateDialog : undefined}
-          onQueue={this.state.locked ? queuePattern : undefined}
+          onQueue={this.state.locked ? this.queuePattern : undefined}
           queuedTransition={this.state.nextTransition}
           showHelp={this.state.showHelp}
           patternDisplayOrder={this.state.songData.patternDisplayOrder}       
@@ -1233,7 +1237,7 @@ class SongView extends React.Component
           // TODO: Currently state.formatSettings has lineResolution/beatResolution which
           // I think we never use from the globalSettings? 
           // They could/should be removed, but seems least controversial to remove them here
-          globalSettings={neverGlobal(this.state.formatSettings)}
+          globalSettings={neverGlobalFormatSettings}
           onChange={this.handleSettingsChange}
           animating={this.state.animating}
           showHelp={this.state.showHelp}
